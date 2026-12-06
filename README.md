@@ -1,170 +1,30 @@
-<h1 align="center">⚡️ Slim</h1>
-
 <p align="center">
-  Simple command to get clean HTTPS local domains for your projects
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
+    <img alt="Slim: local HTTPS domains, share links and a network debugger for your Mac" src=".github/assets/banner-light.png" width="100%">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://slim.sh"><img src="https://img.shields.io/badge/website-slim.sh-0f172a?style=flat-square" alt="Website"></a>
-  <img src="https://img.shields.io/badge/go-1.25%2B-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.25+">
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-111827?style=flat-square" alt="Platform">
+  <a href="https://github.com/slimhq/slim/releases/latest"><img src="https://img.shields.io/github/v/release/slimhq/slim?style=flat-square&label=release&color=f2514a" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-121915?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+">
+  <a href="https://slim.sh"><img src="https://img.shields.io/badge/slim.sh-website-121915?style=flat-square" alt="Website"></a>
 </p>
 
-```
-myapp.test        → localhost:3000
-myapp.test/api    → localhost:8080
-dashboard.test    → localhost:5173
-app.loc           → localhost:4000
-```
+<p align="center">
+  <a href="https://github.com/slimhq/slim/releases/latest"><b>Download for Mac</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://slim.sh">Website</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/slimhq/slim/issues">Report a bug</a>
+</p>
 
-## Install
+<br>
 
-```bash
-curl -sL https://slim.sh/install.sh | sh
-```
+- **Local domains**: `myapp.test` with trusted HTTPS instead of `localhost:3000`.
+- **Share links**: put localhost on a public `slim.show` link or your own domain.
+- **Network debugger**: see, filter and rewrite every request your apps make.
 
-or build from source
+Slim updates itself. Each release is built, signed and notarized by [GitHub Actions](.github/workflows/release.yml).
 
-```bash
-git clone https://github.com/kamranahmedse/slim.git
-cd slim
-make build
-make install
-```
-
-Requires Go 1.25 or later.
-
-## Quick Start
-
-Create a custom HTTPs Domain for local development using `slim start`
-
-```bash
-slim start myapp --port 3000
-# https://myapp.test → localhost:3000
-```
-
-To share your local project on a public URL
-
-```bash
-slim share --port 3000
-# https://cheeky-panda.slim.show
-```
-
-## Local Usage
-
-> Start or stop a local service using `slim start` or `slim stop`
-
-```bash
-slim start myapp --port 3000
-slim start api --port 8080
-slim stop myapp                  # stop one domain
-slim stop                        # stop all domains
-```
-
-> If you don't specify the TLD, you get a `.test` domain. Specify a full domain to use any TLD:
-
-```bash
-slim start app.loc --port 3000   # https://app.loc → localhost:3000
-slim start my.demo --port 4000   # https://my.demo → localhost:4000
-```
-
-> **Note:** Avoid `.local` — it's reserved for mDNS and can cause slow DNS resolution on macOS/Linux.
-
-> Route different URL paths to different upstream ports on a single domain:
-
-```bash
-slim start myapp --port 3000 --route /api=8080 --route /ws=9000
-```
-
-> Define all services for a project in a `.slim.yaml` file at the project root:
-
-```yaml
-services:
-  - domain: myapp
-    port: 3000
-    routes:
-      - path: /api
-        port: 8080
-  - domain: dashboard
-    port: 5173
-  - domain: app.loc
-    port: 4000
-log_mode: minimal  # full | minimal | off
-cors: true         # enable CORS headers on proxied responses
-```
-
-```bash
-slim up                              # start all services
-slim up --config /path/to/.slim.yaml # specify a config path
-slim down                            # stop all project services
-```
-
-## Internet Sharing
-
-> Expose a local server to the internet with a public `slim.show` URL. Requires `slim login` first.
-
-```bash
-slim share --port 3000                              # random subdomain
-slim share --port 3000 --subdomain demo             # https://demo.slim.show
-slim share --port 3000 --password secret            # password protected
-slim share --port 3000 --ttl 30m                    # auto-expires after 30 minutes
-slim share --port 3000 --domain myapp.example.com   # custom domain
-```
-
-### Browser warning page
-
-Random-name tunnels (for example `a1b2c3.slim.show`) show visitors a one-time
-warning page before serving your content, letting them know the site is served
-from someone's computer and is not hosted or verified by slim. This protects the
-shared `slim.show` domain from abuse. It appears only for browser page loads.
-
-The warning is skipped automatically for tunnels that opt out of anonymity: those
-with a password, a verified custom domain, or a reserved subdomain.
-
-Programmatic clients (webhooks, `curl`, mobile SDKs, `fetch`/XHR calls, CORS
-preflights) are never shown the page and reach your server directly. To bypass it
-from a browser-like client too, send the header `Slim-Skip-Browser-Warning: 1`:
-
-```bash
-curl -H "Slim-Skip-Browser-Warning: 1" https://a1b2c3.slim.show/
-```
-
-
-## Logs and Diagnostics
-
-```bash
-slim list                # inspect running domains
-slim list --json
-
-slim logs                # view access logs
-slim logs --follow myapp # tail logs for a domain
-slim logs --flush        # clear log file
-
-slim doctor              # run diagnostic checks
-```
-
-```
-$ slim doctor
-  ✓  CA certificate        valid, expires 2035-02-28
-  ✓  CA trust              trusted by OS
-  ✓  Port forwarding       active (80→10080, 443→10443)
-  ✓  Hosts: myapp.test    present in /etc/hosts
-  !  Daemon                not running
-  ✓  Cert: myapp.test     valid, expires 2027-06-03
-```
-
-## Updating
-
-Run `slim update` to update to latest version.
-
-## Uninstall
-
-> Remove everything: CA, certs, hosts entries, port-forward rules, config
-
-```bash
-slim uninstall
-```
-
-## License
-
-[PolyForm Shield 1.0.0](./LICENSE) © [Kamran Ahmed](https://x.com/kamrify)
+<sub>Looking for the original Go CLI? It lives on the <a href="https://github.com/slimhq/slim/tree/go-cli"><code>go-cli</code></a> branch.</sub>

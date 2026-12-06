@@ -2,27 +2,137 @@ name: Release
 
 on:
   push:
-    tags:
-      - "*"
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp (x.y.z). A manual run builds, signs and notarizes, and publishes nothing.
+        required: true
+        default: 0.0.1
+      ref:
+        description: Branch or commit of slimhq/slim-app to build
+        required: true
+        default: main
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  macos:
+    name: Slim (macOS universal)
+    runs-on: macos-latest
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-
-      - uses: goreleaser/goreleaser-action@v6
-        with:
-          version: "~> v2"
-          args: release --clean
+      - name: Version, source and notes
+        id: plan
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          NOTES="$RUNNER_TEMP/notes.md"
+          if [ "$EVENT" != "push" ]; then
+            VERSION="$INPUT_VERSION"
+            SOURCE="$INPUT_REF"
+            PUBLISH=false
+            echo "Test build of $VERSION." > "$NOTES"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+            PUBLISH=true
+            REF=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME")
+            if [ "$(echo "$REF" | jq -r .object.type)" != "tag" ]; then
+              echo "$GITHUB_REF_NAME has to be an annotated tag: cut releases with make patch|minor|major in slimhq/slim-app." >&2
+              exit 1
+            fi
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$(echo "$REF" | jq -r .object.sha)")
+            echo "$TAG" | jq -r .message > "$NOTES"
+            COMMIT=$(echo "$TAG" | jq -r .object.sha)
+            SOURCE=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$COMMIT" -q .message | sed -n 's/^source: \([0-9a-f]\{40\}\)$/\1/p')
+            if [ -z "$SOURCE" ]; then
+              echo "The tag's commit doesn't name a slimhq/slim-app commit (source: <sha>)." >&2
+              exit 1
+            fi
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Not a version: $VERSION" >&2
+            exit 1
+          fi
+          echo "Building Slim $VERSION from slimhq/slim-app@$SOURCE (publish: $PUBLISH)"
+          {
+            echo "version=$VERSION"
+            echo "source=$SOURCE"
+            echo "publish=$PUBLISH"
+            echo "notes=$NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout private source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: slimhq/slim-app
+          ref: ${{ steps.plan.outputs.source }}
+          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: universal
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          cargo install tauri-cli --version 2.10.0 --locked
+          (cd app && bun install --frozen-lockfile)
+
+      - name: Signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 7200 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Build, sign and notarize
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          NOTES: ${{ steps.plan.outputs.notes }}
+          PUBLISH: ${{ steps.plan.outputs.publish }}
+          SLIM_RELEASES_REPO: ${{ github.repository }}
+          CODESIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$PUBLISH" = "true" ]; then
+            scripts/release.sh "$VERSION" --notes "$NOTES" --publish
+          else
+            scripts/release.sh "$VERSION" --notes "$NOTES"
+          fi
+
+      - name: Keep the test build
+        if: steps.plan.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: slim-${{ steps.plan.outputs.version }}
+          path: dist/${{ steps.plan.outputs.version }}/Slim_*.dmg
+          retention-days: 3
