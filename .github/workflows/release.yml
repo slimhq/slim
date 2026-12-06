@@ -19,16 +19,19 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  macos:
-    name: Slim (macOS universal)
-    runs-on: macos-latest
-    timeout-minutes: 120
+  plan:
+    name: Version, source and notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      source: ${{ steps.plan.outputs.source }}
+      publish: ${{ steps.plan.outputs.publish }}
+      notes: ${{ steps.plan.outputs.notes }}
     steps:
-      - name: Version, source and notes
-        id: plan
+      - id: plan
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
@@ -67,13 +70,80 @@ jobs:
             echo "version=$VERSION"
             echo "source=$SOURCE"
             echo "publish=$PUBLISH"
-            echo "notes=$NOTES"
+            echo 'notes<<RELEASE_NOTES_EOF'
+            cat "$NOTES"
+            echo 'RELEASE_NOTES_EOF'
           } >> "$GITHUB_OUTPUT"
 
+  linux:
+    name: Command line tool (Linux ${{ matrix.arch }})
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            target: aarch64-unknown-linux-musl
+    steps:
       - name: Checkout private source
         env:
           SOURCE_SSH_KEY: ${{ secrets.SOURCE_SSH_KEY }}
-          SOURCE: ${{ steps.plan.outputs.source }}
+          SOURCE: ${{ needs.plan.outputs.source }}
+        run: |
+          KEY="$RUNNER_TEMP/source_key"
+          printf '%s\n' "$SOURCE_SSH_KEY" > "$KEY"
+          chmod 600 "$KEY"
+          export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
+          git init -q .
+          git remote add origin git@github.com:slimhq/slim-app.git
+          git fetch -q --depth 1 origin "$SOURCE"
+          git -c advice.detachedHead=false checkout -q FETCH_HEAD
+          git remote remove origin
+          rm -f "$KEY"
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq > /dev/null
+          sudo apt-get install -y -qq musl-tools > /dev/null
+
+      - name: Build
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -o pipefail
+          scripts/linux-cli.sh "$VERSION" "$RUNNER_TEMP/linux" 2>&1 | grep --line-buffered -E '^(==> |error(\[E[0-9]+\])?: |Error: )' || exit "${PIPESTATUS[0]}"
+
+      - name: Hand the build to the release
+        if: needs.plan.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/linux/slim_*_linux_*.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  macos:
+    name: Slim (macOS universal) and release
+    needs: [plan, linux]
+    runs-on: macos-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout private source
+        env:
+          SOURCE_SSH_KEY: ${{ secrets.SOURCE_SSH_KEY }}
+          SOURCE: ${{ needs.plan.outputs.source }}
         run: |
           KEY="$RUNNER_TEMP/source_key"
           printf '%s\n' "$SOURCE_SSH_KEY" > "$KEY"
@@ -90,6 +160,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
+          toolchain: stable
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Tools
@@ -97,6 +168,14 @@ jobs:
           brew install xcodegen > /dev/null
           cargo install tauri-cli --version 2.10.0 --locked --quiet
           (cd app && bun install --frozen-lockfile --silent)
+
+      - name: Linux builds
+        if: needs.plan.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          path: ${{ runner.temp }}/linux
+          merge-multiple: true
 
       - name: Signing certificate
         env:
@@ -116,9 +195,9 @@ jobs:
 
       - name: Build, sign and notarize
         env:
-          VERSION: ${{ steps.plan.outputs.version }}
-          NOTES: ${{ steps.plan.outputs.notes }}
-          PUBLISH: ${{ steps.plan.outputs.publish }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          NOTES_TEXT: ${{ needs.plan.outputs.notes }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
           SLIM_RELEASES_REPO: ${{ github.repository }}
           CODESIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -128,9 +207,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          NOTES="$RUNNER_TEMP/notes.md"
+          printf '%s\n' "$NOTES_TEXT" > "$NOTES"
           ARGS=(--notes "$NOTES")
           if [ "$PUBLISH" = "true" ]; then
             ARGS+=(--publish)
+            export SLIM_LINUX_ASSETS="$RUNNER_TEMP/linux"
           fi
           set -o pipefail
           scripts/release.sh "$VERSION" "${ARGS[@]}" 2>&1 | grep --line-buffered -E '^(==> |error(\[E[0-9]+\])?: |Error: |  status: |  id: |Successfully )' || exit "${PIPESTATUS[0]}"
