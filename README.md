@@ -2,11 +2,11 @@
   <img align="center" width="96" height="96" src="./.github/brand.svg">
   <h2 align="center">Slim</h2>
 
-  <p align="center">Local HTTPS domains, share links and a network debugger for your Mac.</p>
+  <p align="center">Local HTTPS domains, share links and a network debugger for macOS and Linux.</p>
 
   <p align="center">
     <a href="https://slim.sh"><img src="https://img.shields.io/badge/Visit-slim.sh-black.svg"/></a>
-    <a href="https://github.com/slimhq/slim/releases/latest"><img src="https://img.shields.io/github/v/release/slimhq/slim?label=macOS%20app&color=black"/></a>
+    <a href="https://github.com/slimhq/slim/releases/latest"><img src="https://img.shields.io/github/v/release/slimhq/slim?label=release&color=black"/></a>
   </p>
 </p>
 
@@ -16,15 +16,15 @@
 - Share links: put localhost on a public `slim.show` URL or your own domain
 - Publish a folder as a site, with passwords, comments and custom domains
 - Network debugger: see, filter and rewrite every request your apps make
-- A `slim` command line tool for all of it, and for sharing and publishing on Linux
-- A native macOS app that updates itself
+- A `slim` command line tool for all of it
+- Apps for macOS and Linux that update themselves
 
 ### Download
 
-Get the macOS app from the [latest release](https://github.com/slimhq/slim/releases/latest) (one universal `.dmg` for Apple Silicon and Intel). Just the command line tool, on macOS or Linux:
+Get the app from [slim.sh](https://slim.sh/#download) or the [latest release](https://github.com/slimhq/slim/releases/latest): a universal `.dmg` for Apple Silicon and Intel Macs, or a `.deb` or `.rpm` for Linux (x86_64 and arm64). The app includes the `slim` command. Just the command line tool, on macOS or Linux:
 
 ```sh
-curl -fsSL https://github.com/slimhq/slim/releases/latest/download/install.sh | sh
+curl -fsSL https://slim.sh/install.sh | sh
 ```
 
 ### Changelog
