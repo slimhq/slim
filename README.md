@@ -16,12 +16,12 @@
 - Share links: put localhost on a public `slim.show` URL or your own domain
 - Publish a folder as a site, with passwords, comments and custom domains
 - Network debugger: see, filter and rewrite every request your apps make
-- A `slim` command line tool for all of it
+- A `slim` command line tool for all of it, and for sharing and publishing on Linux
 - A native macOS app that updates itself
 
 ### Download
 
-Get the macOS app from the [latest release](https://github.com/slimhq/slim/releases/latest) (one universal `.dmg` for Apple Silicon and Intel). Just the command line tool:
+Get the macOS app from the [latest release](https://github.com/slimhq/slim/releases/latest) (one universal `.dmg` for Apple Silicon and Intel). Just the command line tool, on macOS or Linux:
 
 ```sh
 curl -fsSL https://github.com/slimhq/slim/releases/latest/download/install.sh | sh
