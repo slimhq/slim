@@ -1,30 +1,40 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Slim: local HTTPS domains, share links and a network debugger for your Mac" src=".github/assets/banner-light.png" width="100%">
-  </picture>
+  <img align="center" width="96" height="96" src="./.github/brand.svg">
+  <h2 align="center">Slim</h2>
+
+  <p align="center">Local HTTPS domains, share links and a network debugger for your Mac.</p>
+
+  <p align="center">
+    <a href="https://slim.sh"><img src="https://img.shields.io/badge/Visit-slim.sh-black.svg"/></a>
+    <a href="https://github.com/slimhq/slim/releases/latest"><img src="https://img.shields.io/github/v/release/slimhq/slim?label=macOS%20app&color=black"/></a>
+  </p>
 </p>
 
-<p align="center">
-  <a href="https://github.com/slimhq/slim/releases/latest"><img src="https://img.shields.io/github/v/release/slimhq/slim?style=flat-square&label=release&color=f2514a" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/macOS-13%2B-121915?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+">
-  <a href="https://slim.sh"><img src="https://img.shields.io/badge/slim.sh-website-121915?style=flat-square" alt="Website"></a>
-</p>
+### What is it?
 
-<p align="center">
-  <a href="https://github.com/slimhq/slim/releases/latest"><b>Download for Mac</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://slim.sh">Website</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/slimhq/slim/issues">Report a bug</a>
-</p>
+- Local domains like `myapp.test` with trusted HTTPS, instead of `localhost:3000`
+- Share links: put localhost on a public `slim.show` URL or your own domain
+- Publish a folder as a site, with passwords, comments and custom domains
+- Network debugger: see, filter and rewrite every request your apps make
+- A `slim` command line tool for all of it
+- A native macOS app that updates itself
 
-<br>
+### Download
 
-- **Local domains**: `myapp.test` with trusted HTTPS instead of `localhost:3000`.
-- **Share links**: put localhost on a public `slim.show` link or your own domain.
-- **Network debugger**: see, filter and rewrite every request your apps make.
+Get the macOS app from the [latest release](https://github.com/slimhq/slim/releases/latest) (one universal `.dmg` for Apple Silicon and Intel). Just the command line tool:
 
-Slim updates itself. Each release is built, signed and notarized by [GitHub Actions](.github/workflows/release.yml).
+```sh
+curl -fsSL https://github.com/slimhq/slim/releases/latest/download/install.sh | sh
+```
 
-<sub>Looking for the original Go CLI? It lives on the <a href="https://github.com/slimhq/slim/tree/go-cli"><code>go-cli</code></a> branch.</sub>
+### Changelog
+
+Every release and what changed is on the [releases page](https://github.com/slimhq/slim/releases). The app shows the same notes under **What's new**.
+
+### Feedback and issues
+
+Found a bug or have an idea? [Open an issue](https://github.com/slimhq/slim/issues/new/choose).
+
+---
+
+This repository holds Slim's releases and issue tracker; the source lives elsewhere. The original Go CLI is on the [`go-cli`](https://github.com/slimhq/slim/tree/go-cli) branch.
