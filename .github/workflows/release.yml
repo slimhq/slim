@@ -71,11 +71,20 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Checkout private source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: slimhq/slim-app
-          ref: ${{ steps.plan.outputs.source }}
-          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+        env:
+          SOURCE_SSH_KEY: ${{ secrets.SOURCE_SSH_KEY }}
+          SOURCE: ${{ steps.plan.outputs.source }}
+        run: |
+          KEY="$RUNNER_TEMP/source_key"
+          printf '%s\n' "$SOURCE_SSH_KEY" > "$KEY"
+          chmod 600 "$KEY"
+          export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
+          git init -q .
+          git remote add origin git@github.com:slimhq/slim-app.git
+          git fetch -q --depth 1 origin "$SOURCE"
+          git -c advice.detachedHead=false checkout -q FETCH_HEAD
+          git remote remove origin
+          rm -f "$KEY"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
 
@@ -83,15 +92,11 @@ jobs:
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-        with:
-          key: universal
-
       - name: Tools
         run: |
-          brew install xcodegen
-          cargo install tauri-cli --version 2.10.0 --locked
-          (cd app && bun install --frozen-lockfile)
+          brew install xcodegen > /dev/null
+          cargo install tauri-cli --version 2.10.0 --locked --quiet
+          (cd app && bun install --frozen-lockfile --silent)
 
       - name: Signing certificate
         env:
@@ -123,16 +128,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          ARGS=(--notes "$NOTES")
           if [ "$PUBLISH" = "true" ]; then
-            scripts/release.sh "$VERSION" --notes "$NOTES" --publish
-          else
-            scripts/release.sh "$VERSION" --notes "$NOTES"
+            ARGS+=(--publish)
           fi
-
-      - name: Keep the test build
-        if: steps.plan.outputs.publish != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: slim-${{ steps.plan.outputs.version }}
-          path: dist/${{ steps.plan.outputs.version }}/Slim_*.dmg
-          retention-days: 3
+          set -o pipefail
+          scripts/release.sh "$VERSION" "${ARGS[@]}" 2>&1 | grep --line-buffered -E '^(==> |error(\[E[0-9]+\])?: |Error: |  status: |  id: |Successfully )' || exit "${PIPESTATUS[0]}"
